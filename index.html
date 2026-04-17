@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VeriSentinel AI Monitoring System</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap');
+        body {
+            font-family: 'Space Mono', monospace;
+            background-color: #FFF0F3;
+            color: #eab308;
+        }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,0.5); }
+        ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #475569; }
+
+        @keyframes ping-slow {
+            0% { transform: scale(1); opacity: 0.8; }
+            75%, 100% { transform: scale(2); opacity: 0; }
+        }
+        .animate-ping-slow { animation: ping-slow 2s cubic-bezier(0, 0, 0.2, 1) infinite; }
+    </style>
+</head>
+<body class="min-h-screen p-4 flex flex-col">
+
+    <!-- HEADER -->
+    <div id="header-border" class="border-b pb-4 mb-4 flex flex-col md:flex-row justify-between items-center gap-4 border-yellow-800 transition-colors duration-300">
+        <div class="flex items-center gap-4">
+            <!-- RADAR -->
+            <div id="radar-container" class="w-20 h-20 rounded-full border-4 flex items-center justify-center overflow-hidden bg-black shadow-[0_0_20px_rgba(0,0,0,0.5)] border-pink-800 shadow-pink-900/50 transition-colors duration-300">
+                <canvas id="radar-canvas" width="80" height="80"></canvas>
+            </div>
+            <div>
+                <h1 class="text-xl md:text-3xl font-black tracking-widest text-transparent bg-clip-text bg-gradient-to-r from-yellow-500 via-yellow-300 to-yellow-600 uppercase">
+                    VeriSentinel
+                </h1>
+                <div class="flex items-center gap-2">
+                    <span class="text-[10px] bg-yellow-900/40 px-2 py-0.5 rounded text-yellow-200 tracking-[0.2em] border border-yellow-800 font-bold">
+                        THE AI COP THAT NEVER SLEEPS
+                    </span>
+                </div>
+            </div>
+        </div>
+        <div class="flex items-center gap-2">
+            <div id="status-dot" class="w-3 h-3 rounded-full bg-gray-800"></div>
+            <span id="status-text" class="text-sm font-semibold tracking-wider text-yellow-600 transition-colors duration-300">SYSTEM IDLE</span>
+        </div>
+    </div>
+
+    <!-- ERROR BANNER (BRAVE OPTIMIZED) -->
+    <div id="error-banner" class="hidden bg-red-900/20 border border-red-800 text-red-400 p-3 mb-4 text-xs flex flex-col md:flex-row items-center justify-between gap-2 rounded">
+        <div class="flex items-center gap-2">
+            <i data-lucide="wifi-off" class="w-6 h-6 flex-shrink-0"></i>
+            <div>
+                <span id="error-text" class="font-bold text-sm">VOICE API NETWORK ERROR</span><br/>
+                <span id="error-subtext" class="text-[11px] text-red-300 font-mono"></span>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN GRID -->
+    <div class="grid lg:grid-cols-3 gap-4 flex-grow">
+        
+        <!-- LEFT COL: VSA & CONTROLS -->
+        <div class="flex flex-col gap-4 lg:col-span-1">
+            
+            <!-- BIOMETRIC VSA MODULE -->
+            <div id="vsa-border" class="relative border-2 rounded-lg h-48 overflow-hidden bg-gray-900 shadow-[0_0_20px_rgba(234,179,8,0.1)] border-yellow-800 transition-colors duration-300">
+                <div id="vsa-label" class="absolute top-2 left-2 z-10 bg-black/80 px-2 py-1 text-[10px] border font-bold border-yellow-800 text-yellow-400 transition-colors duration-300">
+                    BIO-METRIC VOICE SPECTROGRAM (VSA)
+                </div>
+                <div class="absolute top-2 right-2 z-10 flex items-center gap-2">
+                    <span id="threat-badge" class="text-[10px] font-bold px-2 py-1 rounded text-white bg-slate-600 transition-colors duration-300">
+                        NORMAL
+                    </span>
+                </div>
+                <canvas id="vsa-canvas" class="w-full h-full object-cover bg-black/50"></canvas>
+            </div>
+
+            <!-- BUFFER DISPLAY -->
+            <div id="buffer-border" class="border bg-gray-900/30 p-4 rounded h-24 flex flex-col justify-center border-yellow-800 transition-colors duration-300">
+                 <div class="flex justify-between items-center mb-1">
+                    <span id="buffer-label" class="text-[10px] uppercase tracking-wider font-bold text-yellow-400 transition-colors duration-300">Input Buffer</span>
+                    <span id="confidence-label" class="hidden text-[10px] text-green-400 flex items-center gap-1"><i data-lucide="signal" class="w-3 h-3"></i> <span id="conf-val"></span>% CONF</span>
+                 </div>
+                 <div id="buffer-text" class="text-lg text-white font-medium truncate">...</div>
+            </div>
+            
+            <!-- VOICE MODE BUTTONS -->
+            <div class="grid grid-cols-2 gap-2">
+                <button id="btn-mic-1" onclick="toggleMonitoring(1)" class="py-4 rounded font-bold text-xs border flex flex-col items-center justify-center gap-1 transition-all active:scale-95 bg-yellow-900/30 border-yellow-600 text-yellow-400 hover:bg-yellow-900/50">
+                    <i id="icon-mic-1" data-lucide="mic" class="w-5 h-5"></i> MIC C1 (BLR)
+                </button>
+                <button id="btn-mic-2" onclick="toggleMonitoring(2)" class="py-4 rounded font-bold text-xs border flex flex-col items-center justify-center gap-1 transition-all active:scale-95 bg-cyan-900/30 border-cyan-600 text-cyan-400 hover:bg-cyan-900/50">
+                    <i id="icon-mic-2" data-lucide="mic" class="w-5 h-5"></i> MIC C2 (CTD)
+                </button>
+            </div>
+
+            <!-- SIMULATION BUTTONS -->
+            <div class="grid grid-cols-2 gap-2 opacity-80">
+                <button onclick="triggerSimulation(1)" class="py-2 text-[10px] border border-gray-700 rounded text-gray-400 hover:text-yellow-400 hover:border-yellow-600 flex items-center justify-center gap-2 transition-colors duration-300"><i data-lucide="play-circle" class="w-3 h-3"></i> AUTO SIM C1</button>
+                <button onclick="triggerSimulation(2)" class="py-2 text-[10px] border border-gray-700 rounded text-gray-400 hover:text-cyan-400 hover:border-cyan-600 flex items-center justify-center gap-2 transition-colors duration-300"><i data-lucide="play-circle" class="w-3 h-3"></i> AUTO SIM C2</button>
+            </div>
+        </div>
+
+        <!-- MIDDLE COL: MAP & DISPATCH -->
+        <div class="flex flex-col gap-4 lg:col-span-1">
+            <div id="ctx-border" class="flex items-center justify-between p-3 border-2 rounded-lg bg-black border-yellow-800 transition-colors duration-300">
+                <div class="flex items-center gap-2">
+                    <i id="ctx-icon" data-lucide="user" class="w-5 h-5 text-yellow-400 transition-colors duration-300"></i>
+                    <div>
+                        <div class="text-[10px] text-gray-500 font-bold uppercase">ACTIVE CONTEXT</div>
+                        <div id="ctx-label" class="text-sm font-bold text-yellow-400 transition-colors duration-300">CALLER 1 (Bangalore)</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- MAP CONTAINER -->
+            <div id="map-border" class="border bg-black rounded-lg flex flex-col overflow-hidden border-yellow-800 transition-colors duration-300">
+                <div id="map-header" class="bg-opacity-20 p-2 border-b flex justify-between items-center bg-yellow-900 border-yellow-800 transition-colors duration-300">
+                    <span id="map-title" class="text-xs font-bold flex items-center gap-2 text-yellow-400 transition-colors duration-300"><i data-lucide="crosshair" class="w-4 h-4"></i> REAL-TIME SATELLITE</span>
+                </div>
+                
+                <div class="h-64 w-full bg-gray-900 relative border-b border-gray-800 group overflow-hidden">
+                    <iframe id="map-iframe" width="100%" height="100%" frameborder="0" scrolling="no" marginheight="0" marginwidth="0" src="https://maps.google.com/maps?q=12.9558,77.5109&z=14&output=embed&t=k" class="opacity-50 grayscale-[50%] contrast-125 transition-all duration-700 pointer-events-none absolute inset-0"></iframe>
+                    <div class="absolute inset-0 pointer-events-none" style="background-image: linear-gradient(rgba(0, 255, 0, 0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 255, 0, 0.1) 1px, transparent 1px); background-size: 40px 40px;"></div>
+                    
+                    <!-- CENTER TARGET -->
+                    <div class="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 flex flex-col items-center justify-center z-10">
+                        <div id="target-ring" class="w-24 h-24 rounded-full border-2 border-yellow-500 animate-ping-slow absolute opacity-30 transition-colors duration-300"></div>
+                        <div id="target-core" class="w-6 h-6 rounded-full border-2 border-yellow-500 bg-yellow-900 flex items-center justify-center shadow-lg shadow-black transition-colors duration-300">
+                            <i id="target-icon" data-lucide="crosshair" class="w-4 h-4 text-yellow-400 transition-colors duration-300"></i>
+                        </div>
+                        <div id="target-loc" class="mt-2 bg-black/90 px-2 py-1 rounded text-[10px] text-white font-bold whitespace-nowrap border border-gray-600 shadow-xl">
+                            LOC: BANGALORE
+                        </div>
+                    </div>
+
+                    <!-- OVERLAY CANVAS -->
+                    <canvas id="map-canvas" class="absolute inset-0 z-20 pointer-events-none"></canvas>
+                    <div id="arrival-container" class="absolute top-2 right-2 flex flex-col gap-1 items-end pointer-events-none z-30"></div>
+                </div>
+                
+                <!-- COORDINATES -->
+                <div class="p-3 bg-black space-y-2 border-b border-gray-800">
+                    <div class="text-[10px] text-gray-500 font-bold uppercase tracking-wider mb-1">LIVE TARGET COORDINATES</div>
+                    <div class="flex items-center justify-between font-mono text-xl font-bold tracking-tight">
+                        <div id="coord-lat" class="text-yellow-400 flex items-center gap-1 transition-colors duration-300"><i data-lucide="map-pin" class="w-4 h-4"></i>12.9558° N</div>
+                        <div id="coord-lng" class="text-yellow-400 flex items-center gap-1 transition-colors duration-300"><i data-lucide="target" class="w-4 h-4"></i>77.5109° E</div>
+                    </div>
+                </div>
+                <div class="p-3 bg-black space-y-3 font-mono">
+                    <div class="flex justify-between items-center border-b border-gray-800 pb-2">
+                        <div class="text-[10px] text-gray-500">TARGET IP</div><div id="target-ip" class="text-sm font-bold text-yellow-400 transition-colors duration-300">192.168.2.1</div>
+                    </div>
+                    <div class="flex justify-between items-center border-b border-gray-800 pb-2">
+                         <div class="text-[10px] text-gray-500">LOCATION</div><div id="target-region" class="text-xs text-right text-yellow-400 transition-colors duration-300">Nagarabhavi, Bangalore</div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- DISPATCH PANEL -->
+            <div class="border border-yellow-800 bg-black rounded-lg flex flex-col overflow-hidden h-40">
+                <div class="bg-yellow-900/20 p-2 border-b border-yellow-800 flex justify-between items-center">
+                    <span class="text-xs font-bold flex items-center gap-2 text-yellow-500"><i data-lucide="radio" class="w-4 h-4"></i> DISPATCH COMMAND</span>
+                    <button id="btn-clear-ops" onclick="clearDispatches()" class="hidden bg-red-900 hover:bg-red-800 text-red-200 text-[10px] font-bold px-2 py-0.5 rounded flex items-center gap-1 transition-colors"><i data-lucide="trash-2" class="w-3 h-3"></i> CLEAR OPS</button>
+                </div>
+                <div id="dispatch-list" class="flex-grow p-2 bg-gray-900/50 overflow-y-auto">
+                    <div class="h-full flex flex-col items-center justify-center text-gray-600 gap-2"><i data-lucide="radio" class="w-8 h-8 opacity-20"></i><span class="text-xs tracking-widest font-bold opacity-50">SYSTEM STANDBY</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- RIGHT COL: LOGS -->
+        <div id="log-border" class="border bg-black rounded-lg flex flex-col h-[500px] lg:h-auto overflow-hidden lg:col-span-1 border-yellow-800 transition-colors duration-300">
+            <div id="log-header" class="bg-opacity-20 p-2 border-b flex justify-between items-center bg-yellow-900 border-yellow-800 transition-colors duration-300">
+                <span id="log-title" class="text-xs font-bold flex items-center gap-2 text-yellow-400 transition-colors duration-300"><i data-lucide="terminal" class="w-4 h-4"></i> ANALYSIS LOG</span>
+            </div>
+            <div id="log-container" class="flex-grow p-4 overflow-y-auto font-mono text-sm space-y-2 bg-black/50">
+                <div class="text-yellow-900 text-center mt-10 italic opacity-50">-- NO RECORDS FOUND --</div>
+            </div>
+            <div id="form-border" class="p-3 border-t bg-gray-900 border-yellow-800 transition-colors duration-300">
+                <form onsubmit="handleManualSubmit(event)" class="flex gap-2">
+                    <input type="text" id="manual-input" placeholder="Type sentence..." class="flex-grow bg-black border rounded px-3 py-2 outline-none text-sm focus:border-opacity-100 border-yellow-800 text-yellow-400 focus:border-yellow-500 transition-colors duration-300" />
+                    <button type="submit" id="btn-submit" class="px-4 py-2 text-xs font-bold text-white rounded hover:opacity-80 bg-yellow-800 transition-colors duration-300">SEND</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- MAIN LOGIC -->
+    <script>
+        lucide.createIcons();
+
+        // --- DATA ---
+        const TARGETS = {
+            1: { id: 1, label: 'CALLER 1', city: 'Bangalore', region: 'Nagarabhavi', ip: '192.168.2.1', color: 'yellow', coordinates: { lat: 12.9558, lng: 77.5109 } },
+            2: { id: 2, label: 'CALLER 2', city: 'Chitradurga', region: 'Fort Area', ip: '192.168.8.9', color: 'cyan', coordinates: { lat: 14.2251, lng: 76.4005 } }
+        };
+
+        let isMonitoring = false;
+        let activeCallerId = 1;
+        let currentText = '';
+        let confidence = 0;
+        let dispatches = [];
+        let logs = [];
+        let currentData = { status: 'MONITORING', level: 'NORMAL', pattern: 'scan', flagColors: ['#475569', '#1e293b', '#cbd5e1'] };
+
+        // DOM Setup
+        const elStatusDot = document.getElementById('status-dot');
+        const elStatusText = document.getElementById('status-text');
+        const elBufferText = document.getElementById('buffer-text');
+        const elBufferLabel = document.getElementById('buffer-label');
+        const elConfLabel = document.getElementById('confidence-label');
+        const elConfVal = document.getElementById('conf-val');
+        const elThreatBadge = document.getElementById('threat-badge');
+        const elLogContainer = document.getElementById('log-container');
+        const elDispatchList = document.getElementById('dispatch-list');
+        const elBtnClearOps = document.getElementById('btn-clear-ops');
+        const elArrivalContainer = document.getElementById('arrival-container');
+
+        // AI Engine Logic
+        function analyzeContent(text) {
+            const lowerText = text.toLowerCase();
+            let activeThreats = [];
+            let highestLevel = 'NORMAL';
+            let primaryPattern = 'scan';
+            let primaryColorCode = 'bg-slate-500';
+            let primaryFlagColors = ['#475569', '#1e293b', '#cbd5e1'];
+            let primarySpeed = 1;
+            let statusLabel = 'MONITORING';
+
+            // 1. MASS CASUALTY / BOMB
+            if (lowerText.match(/(bomb|blast|explosion|detonate|blow up|rdx|ied|terrorist)/)) {
+                activeThreats.push({ service: 'POLICE', contact: '100', color: 'text-red-500', vehicle: 'BOMB SQUAD', emoji: '🚓', speed: 1.5, targetScope: 'SOURCE' });
+                activeThreats.push({ service: 'FIRE DEPT', contact: '101', color: 'text-orange-500', vehicle: 'FIRE ENGINE', emoji: '🚒', speed: 0.8, targetScope: 'SOURCE' });
+                activeThreats.push({ service: 'AMBULANCE', contact: '108', color: 'text-rose-500', vehicle: 'TRAUMA UNIT', emoji: '🚑', speed: 1.0, targetScope: 'SOURCE' });
+                highestLevel = 'CRITICAL'; primaryPattern = 'hazard'; primaryColorCode = 'bg-red-600'; primaryFlagColors = ['#000000', '#dc2626', '#fca5a5']; primarySpeed = 30; statusLabel = 'EXPLOSIVE HAZARD';
+            }
+            // 2. VIOLENCE
+            else if (lowerText.match(/(kill|murder|shoot|stab|attack|die|death)/)) {
+                activeThreats.push({ service: 'POLICE', contact: '100', color: 'text-red-500', vehicle: 'INTERCEPTOR', emoji: '🚓', speed: 2.0, targetScope: 'SOURCE' });
+                activeThreats.push({ service: 'POLICE', contact: '100', color: 'text-blue-400', vehicle: 'PATROL CAR', emoji: '🚓', speed: 1.2, targetScope: 'OPPOSING' });
+                activeThreats.push({ service: 'AMBULANCE', contact: '108', color: 'text-rose-500', vehicle: 'ALS UNIT', emoji: '🚑', speed: 1.0, targetScope: 'OPPOSING' });
+                highestLevel = 'HIGH'; primaryPattern = 'jagged'; primaryColorCode = 'bg-red-600'; primaryFlagColors = ['#7f1d1d', '#dc2626', '#000000']; primarySpeed = 20; statusLabel = 'VIOLENT THREAT';
+            }
+            // 3. FIRE
+            else if (lowerText.match(/(fire|burn|smoke|flames|ignite|burning)/)) {
+                activeThreats.push({ service: 'FIRE DEPT', contact: '101', color: 'text-orange-500', vehicle: 'FIRE ENGINE', emoji: '🚒', speed: 0.6, targetScope: 'SOURCE' });
+                highestLevel = 'HIGH'; primaryPattern = 'inferno'; primaryColorCode = 'bg-orange-600'; primaryFlagColors = ['#ea580c', '#f97316', '#fef08a']; primarySpeed = 15; statusLabel = 'FIRE EMERGENCY';
+            }
+            // 4. NARCOTICS
+            else if (lowerText.match(/(drug|cocaine|heroin|meth|weed|ganja|dealer|supply|snort|inject|overdose|opium|lsd|trafficking)/)) {
+                activeThreats.push({ service: 'NCB', contact: '1800-11-0456', color: 'text-purple-500', vehicle: 'TAC SQUAD', emoji: '🚔', speed: 0.8, targetScope: 'SOURCE' });
+                highestLevel = 'HIGH'; primaryPattern = 'haze'; primaryColorCode = 'bg-purple-600'; primaryFlagColors = ['#2e1065', '#8b5cf6', '#000000']; primarySpeed = 5; statusLabel = 'NARCOTICS DETECTED';
+            }
+            // 5. MEDICAL
+            else if (lowerText.match(/(hurt|blood|pain|sick|heart attack|stroke|ambulance|doctor|hospital|injury|bleed|medic|help|emergency)/)) {
+                activeThreats.push({ service: 'AMBULANCE', contact: '108', color: 'text-rose-500', vehicle: 'ALS UNIT', emoji: '🚑', speed: 1.0, targetScope: 'SOURCE' });
+                highestLevel = 'HIGH'; primaryPattern = 'cross'; primaryColorCode = 'bg-rose-500'; primaryFlagColors = ['#ffffff', '#ef4444', '#fecaca']; primarySpeed = 10; statusLabel = 'MEDICAL EMERGENCY';
+            }
+
+            if (activeThreats.length > 0 && statusLabel === 'MONITORING') statusLabel = 'EMERGENCY DETECTED';
+
+            return { status: statusLabel, level: highestLevel, colorCode: primaryColorCode, flagColors: primaryFlagColors, pattern: primaryPattern, speed: primarySpeed, actions: activeThreats };
+        }
+
+        function processFinalSentence(text, sourceLabel, targetId) {
+            currentData = analyzeContent(text);
+            const source = sourceLabel || TARGETS[activeCallerId].label;
+            const tId = targetId || activeCallerId;
+
+            // UI Threat level update
+            if(currentData.status === 'MONITORING') {
+                elThreatBadge.className = 'text-[10px] font-bold px-2 py-1 rounded text-white bg-slate-600 transition-colors duration-300';
+                elThreatBadge.innerText = 'NORMAL';
+            } else {
+                elThreatBadge.className = 'text-[10px] font-bold px-2 py-1 rounded text-white bg-red-600 animate-pulse transition-colors duration-300';
+                elThreatBadge.innerText = 'STRESS DETECTED';
+            }
+
+            // Append Log
+            if(logs.length === 0 || logs[0].text !== text) {
+                logs.unshift({ time: new Date().toLocaleTimeString(), type: currentData.status, text: text, source: source });
+                logs = logs.slice(0, 15);
+                renderLogs();
+            }
+
+            if (currentData.actions && currentData.actions.length > 0) {
+                speak(`Detected ${currentData.status}. Dispatching units.`);
+                
+                const directions = ['N', 'S', 'E', 'W']; 
+                currentData.actions.forEach((newAction, index) => {
+                    let finalTargetId = tId;
+                    if (newAction.targetScope === 'OPPOSING') { finalTargetId = tId === 1 ? 2 : 1; }
+                    const targetLabel = TARGETS[finalTargetId].label;
+
+                    const exists = dispatches.some(d => d.service === newAction.service && d.targetId === finalTargetId && d.status !== 'ARRIVED');
+                    if (!exists) {
+                        dispatches.push({ 
+                            ...newAction, 
+                            id: 'unit-' + Date.now() + Math.random().toString(36).substr(2, 9), 
+                            progress: 0, 
+                            status: 'EN_ROUTE',
+                            targetId: finalTargetId,
+                            targetLabel: targetLabel,
+                            direction: directions[index % directions.length] 
+                        });
+                    }
+                });
+                renderDispatches();
+            }
+        }
+
+        // --- RENDER LOGIC ---
+        function renderLogs() {
+            if(logs.length === 0) return;
+            elLogContainer.innerHTML = '';
+            logs.forEach(log => {
+                const isCrit = log.type.includes('CRITICAL') || log.type.includes('EXPLOSIVE');
+                const isC2 = log.source.includes('2');
+                const borderCol = isC2 ? 'border-cyan-600' : 'border-yellow-700';
+                const sourceCol = isC2 ? 'text-cyan-600' : 'text-yellow-600';
+                const typeCol = isCrit ? 'text-red-500 font-bold' : log.type.includes('NARCOTICS') ? 'text-purple-400 font-bold' : log.type.includes('FIRE') ? 'text-orange-400 font-bold' : 'text-orange-400';
+                const textCol = isCrit ? 'text-white' : (isC2 ? 'text-cyan-400' : 'text-yellow-400');
+                
+                const div = document.createElement('div');
+                div.className = `border-l-2 pl-2 py-1 mb-2 ${borderCol}`;
+                div.innerHTML = `
+                    <div class="flex justify-between text-xs mb-1 ${sourceCol}">
+                        <span>[${log.time}] ${log.source}</span>
+                        <span class="${typeCol}">${log.type}</span>
+                    </div>
+                    <div class="text-sm ${textCol}">"${log.text}"</div>
+                `;
+                elLogContainer.appendChild(div);
+            });
+        }
+
+        function renderDispatches() {
+            if(dispatches.length === 0) {
+                elDispatchList.innerHTML = `<div class="h-full flex flex-col items-center justify-center text-gray-600 gap-2"><i data-lucide="radio" class="w-8 h-8 opacity-20"></i><span class="text-xs tracking-widest font-bold opacity-50">SYSTEM STANDBY</span></div>`;
+                elBtnClearOps.classList.add('hidden');
+                lucide.createIcons();
+                return;
+            }
+            
+            elBtnClearOps.classList.remove('hidden');
+            elDispatchList.innerHTML = '<div class="grid grid-cols-2 gap-2"></div>';
+            const grid = elDispatchList.firstChild;
+
+            dispatches.forEach(action => {
+                const isArrived = action.status === 'ARRIVED';
+                const coords = TARGETS[action.targetId].coordinates;
+                const div = document.createElement('div');
+                div.className = `flex items-center gap-2 p-2 bg-black/60 border border-gray-700 rounded relative overflow-hidden ${isArrived ? 'border-green-600' : ''}`;
+                
+                let iconHTML = `<div class="text-xl w-6 h-6 flex items-center justify-center">${action.emoji}</div>`;
+                if(isArrived) iconHTML = `<i data-lucide="check-circle" class="w-6 h-6 text-green-500"></i>`;
+
+                let progHTML = isArrived ? '' : `<div class="w-full h-1 bg-gray-700 mt-1 rounded-full overflow-hidden"><div id="prog-${action.id}" class="h-full bg-yellow-500" style="width: ${action.progress}%"></div></div>`;
+                
+                div.innerHTML = `
+                    <div class="p-2 rounded-full bg-gray-800 border border-gray-600 relative z-10">${iconHTML}</div>
+                    <div class="flex-grow min-w-0 relative z-10">
+                        <div class="text-[10px] font-bold ${action.color} truncate">${action.vehicle}</div>
+                        <div class="text-[9px] text-gray-400 font-bold">TO: ${action.targetLabel}</div>
+                        <div class="text-[9px] font-mono ${isArrived ? 'text-green-400 font-bold' : 'text-gray-400'}">${isArrived ? 'ARRIVED' : Math.floor(100 - action.progress)+'% ETA'}</div>
+                        ${progHTML}
+                        <div class="text-[8px] text-gray-500 font-mono mt-0.5">${coords.lat}, ${coords.lng}</div>
+                    </div>
+                `;
+                grid.appendChild(div);
+            });
+            lucide.createIcons();
+        }
+
+        function clearDispatches() { 
+            dispatches = []; 
+            renderDispatches(); 
+            elArrivalContainer.innerHTML = '';
+        }
+
+        // --- THEME UPDATER ---
+        function updateTheme() {
+            const caller = TARGETS[activeCallerId];
+            const isC2 = activeCallerId === 2;
+            const twBorderAdd = isC2 ? 'border-cyan-800' : 'border-yellow-800';
+            const twBorderRem = isC2 ? 'border-yellow-800' : 'border-cyan-800';
+            const twTextAdd = isC2 ? 'text-cyan-400' : 'text-yellow-400';
+            const twTextRem = isC2 ? 'text-yellow-400' : 'text-cyan-400';
+
+            // General Borders & Text
+            ['header', 'vsa', 'buffer', 'ctx', 'map', 'log', 'form'].forEach(id => {
+                document.getElementById(`${id}-border`).classList.remove(twBorderRem);
+                document.getElementById(`${id}-border`).classList.add(twBorderAdd);
+            });
+            ['vsa-label', 'buffer-label', 'ctx-icon', 'ctx-label', 'map-title', 'log-title', 'target-ip', 'target-region'].forEach(id => {
+                document.getElementById(id).classList.remove(twTextRem);
+                document.getElementById(id).classList.add(twTextAdd);
+            });
+            
+            // Map specifics
+            document.getElementById('ctx-label').innerText = `${caller.label} (${caller.city})`;
+            document.getElementById('coord-lat').innerHTML = `<i data-lucide="map-pin" class="w-4 h-4"></i>${caller.coordinates.lat.toFixed(4)}° N`;
+            document.getElementById('coord-lng').innerHTML = `<i data-lucide="target" class="w-4 h-4"></i>${caller.coordinates.lng.toFixed(4)}° E`;
+            document.getElementById('target-ip').innerText = caller.ip;
+            document.getElementById('target-region').innerText = `${caller.region}, ${caller.city}`;
+            document.getElementById('target-loc').innerText = `LOC: ${caller.city.toUpperCase()}`;
+
+            // Map UI Frame & Dot
+            document.getElementById('map-iframe').src = `https://maps.google.com/maps?q=${caller.coordinates.lat},${caller.coordinates.lng}&z=14&output=embed&t=k`;
+            
+            const tring = document.getElementById('target-ring');
+            tring.classList.remove('border-yellow-500', 'border-cyan-500');
+            tring.classList.add(isC2 ? 'border-cyan-500' : 'border-yellow-500');
+            
+            const tcore = document.getElementById('target-core');
+            tcore.className = `w-6 h-6 rounded-full border-2 flex items-center justify-center shadow-lg shadow-black transition-colors duration-300 ${isC2 ? 'border-cyan-500 bg-cyan-900' : 'border-yellow-500 bg-yellow-900'}`;
+            
+            const ticon = document.getElementById('target-icon');
+            ticon.classList.remove('text-yellow-400', 'text-cyan-400');
+            ticon.classList.add(twTextAdd);
+
+            const bgAdd = isC2 ? 'bg-cyan-900' : 'bg-yellow-900';
+            const bgRem = isC2 ? 'bg-yellow-900' : 'bg-cyan-900';
+            document.getElementById('map-header').classList.remove(bgRem); document.getElementById('map-header').classList.add(bgAdd);
+            document.getElementById('log-header').classList.remove(bgRem); document.getElementById('log-header').classList.add(bgAdd);
+
+            lucide.createIcons();
+            
+            // Re-render dispatches to update line destinations based on new map center
+            if(dispatches.length > 0) renderDispatches();
+        }
+
+        // --- VSA AUDIO MODULE ---
+        let audioCtx, analyser, dataArray, bufferLength;
+        let vsaFrameId;
+        const vsaCanvas = document.getElementById('vsa-canvas');
+        const vsaCtx = vsaCanvas.getContext('2d');
+
+        async function startVSA() {
+            try {
+                const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioCtx.createAnalyser();
+                const source = audioCtx.createMediaStreamSource(stream);
+                source.connect(analyser);
+                analyser.fftSize = 256;
+                bufferLength = analyser.frequencyBinCount;
+                dataArray = new Uint8Array(bufferLength);
+                drawVSA();
+            } catch (err) { console.error("VSA Error:", err); }
+        }
+
+        function stopVSA() {
+            if (vsaFrameId) cancelAnimationFrame(vsaFrameId);
+            if (audioCtx) audioCtx.close();
+            vsaCtx.clearRect(0, 0, vsaCanvas.width, vsaCanvas.height);
+        }
+
+        function drawVSA() {
+            if (!analyser) return;
+            vsaFrameId = requestAnimationFrame(drawVSA);
+            analyser.getByteFrequencyData(dataArray);
+            
+            vsaCtx.fillStyle = '#0f172a';
+            vsaCtx.fillRect(0, 0, vsaCanvas.width, vsaCanvas.height);
+            
+            const barWidth = (vsaCanvas.width / bufferLength) * 2.5;
+            let barHeight; let x = 0;
+            const r = activeCallerId === 2 ? 6 : 234;
+            const g = activeCallerId === 2 ? 182 : 179;
+            const b = activeCallerId === 2 ? 212 : 8;
+
+            for (let i = 0; i < bufferLength; i++) {
+                barHeight = dataArray[i];
+                const gradient = vsaCtx.createLinearGradient(0, vsaCanvas.height, 0, 0);
+                gradient.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.2)`);
+                gradient.addColorStop(1, `rgba(${r}, ${g}, ${b}, 1)`);
+                vsaCtx.fillStyle = gradient;
+                vsaCtx.fillRect(x, vsaCanvas.height - barHeight / 1.5, barWidth, barHeight / 1.5);
+                x += barWidth + 1;
+            }
+            vsaCtx.strokeStyle = `rgba(${r}, ${g}, ${b}, 0.2)`;
+            vsaCtx.lineWidth = 1; vsaCtx.beginPath(); vsaCtx.moveTo(0, vsaCanvas.height/2); vsaCtx.lineTo(vsaCanvas.width, vsaCanvas.height/2); vsaCtx.stroke();
+        }
+
+        // --- SPEECH RECOGNITION (WITH BRAVE FIX) ---
+        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+        let recognition = null;
+        if(SpeechRecognition) {
+            recognition = new SpeechRecognition();
+            recognition.lang = 'en-US'; // Broadest compatibility
+            recognition.continuous = true;
+            recognition.interimResults = true;
+            recognition.maxAlternatives = 1;
+
+            recognition.onstart = () => { 
+                document.getElementById('error-banner').classList.add('hidden'); 
+            };
+            
+            recognition.onend = () => {
+                if (isMonitoring) { setTimeout(() => { try{ recognition.start(); }catch(e){} }, 100); }
+            };
+            
+            recognition.onresult = (event) => {
+                let interim = ''; let final = '';
+                for (let i = event.resultIndex; i < event.results.length; ++i) {
+                    if (event.results[i].isFinal) {
+                        final += event.results[i][0].transcript;
+                        if(event.results[i][0].confidence) confidence = event.results[i][0].confidence;
+                    } else { interim += event.results[i][0].transcript; }
+                }
+                
+                currentText = final || interim;
+                if (currentText.trim() !== '') elBufferText.innerText = currentText;
+                
+                if (final && final.trim().length > 0) {
+                    elConfLabel.classList.remove('hidden');
+                    elConfVal.innerText = (confidence * 100).toFixed(0);
+                    processFinalSentence(final, null, activeCallerId);
+                }
+            };
+            
+            // BRAVE BROWSER ERROR CATCHER
+            recognition.onerror = (e) => {
+                if (e.error === 'no-speech') return; // Ignore silent timeouts
+
+                let errorMsg = "VOICE API ERROR (" + e.error.toUpperCase() + ")";
+                let subMsg = "Please use the 'AUTO SIM' buttons or type in the bottom right.";
+
+                if (e.error === 'not-allowed') {
+                    errorMsg = "MIC PERMISSION DENIED";
+                    subMsg = "Check your URL bar to allow microphone access.";
+                }
+                if (e.error === 'network') {
+                    errorMsg = "VOICE API BLOCKED BY BROWSER";
+                    subMsg = "BRAVE BROWSER FIX: Go to brave://settings/privacy and turn ON 'Use Google services for Speech Recognition'.";
+                }
+
+                document.getElementById('error-banner').classList.remove('hidden');
+                document.getElementById('error-text').innerText = errorMsg;
+                document.getElementById('error-subtext').innerText = subMsg;
+                
+                if (isMonitoring) { toggleMonitoring(activeCallerId); } // Safe shutdown
+            };
+        } else {
+            document.getElementById('error-banner').classList.remove('hidden');
+            document.getElementById('error-text').innerText = "BROWSER UNSUPPORTED";
+            document.getElementById('error-subtext').innerText = "Please use Google Chrome or Microsoft Edge for Voice capabilities.";
+        }
+
+        // --- BUTTON ACTIONS ---
+        function toggleMonitoring(callerId) {
+            const btn1 = document.getElementById('btn-mic-1');
+            const btn2 = document.getElementById('btn-mic-2');
+
+            // Turn off
+            if (isMonitoring && activeCallerId === callerId) {
+                isMonitoring = false;
+                if(recognition) recognition.abort();
+                stopVSA();
+                elStatusDot.className = 'w-3 h-3 rounded-full bg-gray-800';
+                elStatusText.innerText = 'SYSTEM IDLE';
+                elBufferLabel.innerText = "Input Buffer";
+                elConfLabel.classList.add('hidden');
+                btn1.className = 'py-4 rounded font-bold text-xs border flex flex-col items-center justify-center gap-1 transition-all active:scale-95 bg-yellow-900/30 border-yellow-600 text-yellow-400 hover:bg-yellow-900/50';
+                btn1.innerHTML = `<i data-lucide="mic" class="w-5 h-5"></i> MIC C1 (BLR)`;
+                btn2.className = 'py-4 rounded font-bold text-xs border flex flex-col items-center justify-center gap-1 transition-all active:scale-95 bg-cyan-900/30 border-cyan-600 text-cyan-400 hover:bg-cyan-900/50';
+                btn2.innerHTML = `<i data-lucide="mic" class="w-5 h-5"></i> MIC C2 (CTD)`;
+                lucide.createIcons();
+                return;
+            }
+
+            activeCallerId = callerId;
+            updateTheme();
+            
+            if (!isMonitoring) {
+                isMonitoring = true;
+                if(recognition) { try{ recognition.start(); } catch(e){} }
+                startVSA();
+            }
+
+            elStatusDot.className = 'w-3 h-3 rounded-full bg-red-500 animate-ping';
+            elStatusText.innerText = 'LIVE VOICE ACTIVE';
+            elBufferLabel.innerText = `Listening to ${TARGETS[callerId].label}...`;
+            
+            if(callerId === 1) {
+                btn1.className = 'py-4 rounded font-bold text-xs border flex flex-col items-center justify-center gap-1 transition-all active:scale-95 bg-yellow-600 text-black border-yellow-400 animate-pulse';
+                btn1.innerHTML = `<i data-lucide="square" class="w-5 h-5 fill-current"></i> MIC C1 (BLR)`;
+                btn2.className = 'py-4 rounded font-bold text-xs border flex flex-col items-center justify-center gap-1 transition-all active:scale-95 bg-cyan-900/30 border-cyan-600 text-cyan-400 hover:bg-cyan-900/50';
+                btn2.innerHTML = `<i data-lucide="mic" class="w-5 h-5"></i> MIC C2 (CTD)`;
+            } else {
+                btn2.className = 'py-4 rounded font-bold text-xs border flex flex-col items-center justify-center gap-1 transition-all active:scale-95 bg-cyan-600 text-black border-cyan-400 animate-pulse';
+                btn2.innerHTML = `<i data-lucide="square" class="w-5 h-5 fill-current"></i> MIC C2 (CTD)`;
+                btn1.className = 'py-4 rounded font-bold text-xs border flex flex-col items-center justify-center gap-1 transition-all active:scale-95 bg-yellow-900/30 border-yellow-600 text-yellow-400 hover:bg-yellow-900/50';
+                btn1.innerHTML = `<i data-lucide="mic" class="w-5 h-5"></i> MIC C1 (BLR)`;
+            }
+            lucide.createIcons();
+        }
+
+        function triggerSimulation(callerId) {
+            activeCallerId = callerId;
+            updateTheme();
+            const phrases = ["There is a bomb blast at the station!", "I will kill Caller 2 immediately!", "The building is on fire!", "We have the drugs shipment."];
+            const phrase = phrases[Math.floor(Math.random() * phrases.length)];
+            currentText = phrase;
+            elBufferText.innerText = phrase;
+            confidence = 0.99;
+            elConfLabel.classList.remove('hidden');
+            elConfVal.innerText = '99';
+            processFinalSentence(phrase, null, callerId);
+        }
+
+        function handleManualSubmit(e) {
+            e.preventDefault();
+            const input = document.getElementById('manual-input');
+            if(!input.value.trim()) return;
+            currentText = input.value;
+            elBufferText.innerText = currentText;
+            confidence = 1.0;
+            elConfLabel.classList.remove('hidden');
+            elConfVal.innerText = '100';
+            processFinalSentence(currentText, null, activeCallerId);
+            input.value = '';
+        }
+
+        function speak(text) {
+            if ('speechSynthesis' in window) {
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.rate = 1.1; utterance.pitch = 1;
+                window.speechSynthesis.speak(utterance);
+            }
+        }
+
+        // --- ANIMATION LOOPS (MAP & RADAR) ---
+        const mapCanvas = document.getElementById('map-canvas');
+        const mapCtx = mapCanvas.getContext('2d');
+        const radarCanvas = document.getElementById('radar-canvas');
+        const radarCtx = radarCanvas.getContext('2d');
+        let radarAngle = 0; let radarFrameCount = 0;
+        let lastTime = Date.now();
+
+        function resizeCanvases() {
+            const mapContainer = mapCanvas.parentElement;
+            mapCanvas.width = mapContainer.clientWidth;
+            mapCanvas.height = mapContainer.clientHeight;
+        }
+        window.addEventListener('resize', resizeCanvases);
+
+        function gameLoop() {
+            let now = Date.now();
+            let dt = now - lastTime;
+            lastTime = now;
+
+            // 1. Update & Draw Map Overlay
+            mapCtx.clearRect(0, 0, mapCanvas.width, mapCanvas.height);
+            let arrivalsHTML = '';
+
+            dispatches.forEach(unit => {
+                if (unit.progress < 100) {
+                    unit.progress = Math.min(100, unit.progress + unit.speed * (dt / 50));
+                    
+                    // Smoothly update the progress bar HTML element
+                    const progBar = document.getElementById(`prog-${unit.id}`);
+                    if (progBar) progBar.style.width = `${unit.progress}%`;
+
+                    if(unit.progress === 100) { 
+                        unit.status = 'ARRIVED'; 
+                        renderDispatches(); // Trigger a full re-render only when status changes
+                    }
+                }
+
+                // Collect HTML for arrived units for the map overlay
+                if (unit.status === 'ARRIVED' && unit.targetId === activeCallerId) {
+                    arrivalsHTML += `<div class="bg-green-900/90 text-green-200 text-[10px] px-2 py-1 rounded border border-green-500 flex items-center gap-1 shadow-lg backdrop-blur-sm mb-1"><i data-lucide="check-circle" class="w-3 h-3"></i> ${unit.vehicle} SECURED ${unit.targetLabel}</div>`;
+                }
+
+                // Math for positioning
+                const isToCurrentMapTarget = unit.targetId === activeCallerId;
+                const destX = isToCurrentMapTarget ? mapCanvas.width/2 : (unit.targetId === 1 ? 20 : mapCanvas.width - 20);
+                const destY = isToCurrentMapTarget ? mapCanvas.height/2 : (unit.targetId === 1 ? 20 : mapCanvas.height - 20);
+                
+                let startX, startY;
+                switch(unit.direction) {
+                    case 'N': startX = mapCanvas.width/2; startY = -50; break;
+                    case 'S': startX = mapCanvas.width/2; startY = mapCanvas.height + 50; break;
+                    case 'E': startX = mapCanvas.width + 50; startY = mapCanvas.height/2; break;
+                    case 'W': startX = -50; startY = mapCanvas.height/2; break;
+                    default: startX = -50; startY = -50;
+                }
+
+                const curX = startX + (destX - startX) * (unit.progress / 100);
+                const curY = startY + (destY - startY) * (unit.progress / 100);
+
+                if (unit.progress < 100) {
+                    mapCtx.beginPath();
+                    mapCtx.moveTo(startX, startY); mapCtx.lineTo(curX, curY);
+                    mapCtx.setLineDash([4, 4]); mapCtx.strokeStyle = unit.colorCode; mapCtx.lineWidth = 2; mapCtx.stroke(); mapCtx.setLineDash([]);
+                }
+                
+                mapCtx.globalAlpha = isToCurrentMapTarget ? 1 : 0.4;
+                mapCtx.font = '24px serif'; mapCtx.textAlign = 'center'; mapCtx.textBaseline = 'middle';
+                mapCtx.fillText(unit.emoji, curX, curY);
+                if (unit.progress < 100) {
+                    mapCtx.fillStyle = '#fff'; mapCtx.font = 'bold 10px monospace'; mapCtx.textAlign = 'left';
+                    mapCtx.fillText(unit.vehicle, curX + 15, curY - 5);
+                }
+                mapCtx.globalAlpha = 1.0;
+            });
+            
+            // Update arrivals DOM
+            if (elArrivalContainer.innerHTML !== arrivalsHTML) {
+                elArrivalContainer.innerHTML = arrivalsHTML;
+                lucide.createIcons();
+            }
+
+            // 2. Draw Radar
+            const rWidth = radarCanvas.width; const rHeight = radarCanvas.height;
+            const cX = rWidth/2; const cY = rHeight/2; const rad = rWidth/2 - 5;
+            radarCtx.clearRect(0,0,rWidth,rHeight);
+            
+            const isThreat = currentData.level === 'HIGH' || currentData.level === 'CRITICAL';
+            const rBorder = document.getElementById('radar-container');
+
+            if (isThreat) {
+                rBorder.classList.remove('border-green-800', 'shadow-green-900/50');
+                rBorder.classList.add('border-gray-800', 'shadow-red-900/50');
+                radarFrameCount++; const strobeSpeed = 10;
+                radarCtx.beginPath(); radarCtx.arc(cX, cY, rad, 0, Math.PI * 2); radarCtx.fillStyle = '#111'; radarCtx.fill();
+                const flashState = Math.floor(radarFrameCount / strobeSpeed) % 2;
+                radarCtx.globalCompositeOperation = 'lighter';
+                radarCtx.beginPath(); radarCtx.arc(cX, cY, rad - 2, Math.PI / 2, Math.PI * 1.5); radarCtx.fillStyle = flashState === 0 ? '#ff0000' : '#440000'; radarCtx.fill();
+                radarCtx.beginPath(); radarCtx.arc(cX, cY, rad - 2, Math.PI * 1.5, Math.PI / 2); radarCtx.fillStyle = flashState === 1 ? '#0000ff' : '#000044'; radarCtx.fill();
+                radarCtx.globalCompositeOperation = 'source-over';
+                radarCtx.beginPath(); radarCtx.ellipse(cX, cY - rad/2, rad/1.5, rad/3, 0, 0, Math.PI * 2); radarCtx.fillStyle = 'rgba(255,255,255,0.1)'; radarCtx.fill();
+            } else {
+                rBorder.classList.add('border-green-800', 'shadow-green-900/50');
+                rBorder.classList.remove('border-gray-800', 'shadow-red-900/50');
+                radarCtx.strokeStyle = '#14532d'; radarCtx.lineWidth = 1;
+                for (let i = 1; i <= 4; i++) { radarCtx.beginPath(); radarCtx.arc(cX, cY, (rad / 4) * i, 0, Math.PI * 2); radarCtx.stroke(); }
+                radarCtx.beginPath(); radarCtx.moveTo(cX, 5); radarCtx.lineTo(cX, rHeight - 5); radarCtx.moveTo(5, cY); radarCtx.lineTo(rWidth - 5, cY); radarCtx.stroke();
+                radarCtx.save(); radarCtx.translate(cX, cY); radarCtx.rotate(radarAngle);
+                const gradient = radarCtx.createLinearGradient(0, 0, rad, 0); gradient.addColorStop(0, 'rgba(34, 197, 94, 0)'); gradient.addColorStop(1, 'rgba(34, 197, 94, 0.8)');
+                radarCtx.strokeStyle = gradient; radarCtx.lineWidth = 3; radarCtx.beginPath(); radarCtx.moveTo(0, 0); radarCtx.lineTo(rad, 0); radarCtx.stroke();
+                radarCtx.beginPath(); radarCtx.moveTo(0,0); radarCtx.arc(0,0, rad, 0, -Math.PI/8, true); radarCtx.fillStyle = 'rgba(34, 197, 94, 0.2)'; radarCtx.fill(); radarCtx.restore();
+                radarAngle += 0.04;
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        // Init
+        setTimeout(resizeCanvases, 100);
+        requestAnimationFrame(gameLoop);
+        updateTheme();
+
+    </script>
+</body>
+</html>
